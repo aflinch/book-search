@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:16
+    container_name: book-search-db
+    environment:
+      POSTGRES_DB: booksearch
+      POSTGRES_USER: booksearch
+      POSTGRES_PASSWORD: booksearch
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      # Optional: load sample data on first run
+      # - ./src/main/resources/db/sample-data.sql:/docker-entrypoint-initdb.d/02-sample-data.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U booksearch -d booksearch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
