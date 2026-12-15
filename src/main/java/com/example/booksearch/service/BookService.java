@@ -1,6 +1,7 @@
 package com.example.booksearch.service;
 
 import com.example.booksearch.dto.BookResponse;
+import com.example.booksearch.model.Book;
 import com.example.booksearch.repository.BookRepository;
 import org.springframework.stereotype.Service;
 
@@ -15,14 +16,26 @@ public class BookService {
         this.bookRepository = bookRepository;
     }
 
+    public List<BookResponse> findAll() {
+        return bookRepository.findAll().stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     public List<BookResponse> search(String query) {
         // TODO: Implement full-text search using PostgreSQL.
         // Start simple (e.g., ILIKE) then upgrade to tsvector/tsquery.
         throw new UnsupportedOperationException("TODO: implement search");
     }
 
-    public List<BookResponse> findAll() {
-        // TODO: Add pagination/sorting.
-        throw new UnsupportedOperationException("TODO: implement listing");
+    private BookResponse toResponse(Book book) {
+        return new BookResponse(
+                book.getId(),
+                book.getTitle(),
+                book.getAuthor(),
+                book.getPublicationYear(),
+                book.getDescription());
     }
+
+
 }
