@@ -8,9 +8,8 @@ class BookSearchApplicationTests {
 
     @Test
     void placeholder() {
-        // TODO: Replace with real tests.
-        // For API tests, consider @SpringBootTest + MockMvc.
-        // For DB integration tests, consider Testcontainers (PostgreSQL).
+        // Keep this lightweight (no Spring context) so tests run without a database.
+        // Real coverage lives in controller/service unit tests; add @SpringBootTest integration tests later.
         assertTrue(true);
     }
 }
