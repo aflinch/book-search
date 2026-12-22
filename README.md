@@ -123,10 +123,11 @@ Work through these in order; each maps to a core learning objective.
 - [ ] Validate row counts and spot-check records
 
 ### 3) Search API
-- [x] Basic `GET /api/books` and `GET /api/books/search?q=...`
+- [x] Basic `GET /api/books` and `GET /api/books/search?q=...` (simple LIKE-style match)
 - [x] Upgrade search to PostgreSQL full-text search (`tsvector`/`plainto_tsquery`, ranking)
-- [ ] Support filters like `author` and `year` (query params)
-- [ ] Add pagination (`page`, `size`) and sorting
+- [x] Support filters like `author` and `year` (query params)
+- [x] Add pagination (`page`, `size`) and stable `SearchResponse` DTO
+- [ ] Add sorting and richer validation/error responses
 
 ### 4) Insights API
 - [ ] `GET /api/insights/publication-years` (counts per year)
@@ -134,18 +135,42 @@ Work through these in order; each maps to a core learning objective.
 - [ ] `GET /api/insights/summary` (totals, min/max year, etc.)
 
 ### 5) Quality & docs
-- [ ] Add request validation and error handling
-- [ ] Write tests (consider Testcontainers for PostgreSQL)
+- [x] Add starter unit tests (service + controller slice)
+- [ ] Add request validation/error handling for domain cases
+- [ ] Add PostgreSQL integration tests (Testcontainers)
 - [ ] Document endpoints (Postman collection or `.http` files)
 
 ## API sketch
 
 - `GET /api/books` — list books (implemented; add pagination next)
-- `GET /api/books/search?q=java` — full-text search (implemented; add filters next)
-- `GET /api/books/search?q=java&year=2017&author=martin` — target search API (to implement)
+- `GET /api/books/search?q=java&author=martin&year=2008&page=0&size=20` — FTS search + filters + pagination (implemented)
 - `GET /api/insights/summary` — dataset summary (stub)
 - `GET /api/insights/publication-years` — year histogram (to implement)
 - `GET /api/insights/top-authors?limit=10` — top authors (to implement)
+
+Search response shape (stable custom DTO, not Spring `Page`):
+```json
+{
+  "items": [],
+  "page": 0,
+  "size": 20,
+  "totalItems": 0,
+  "totalPages": 0,
+  "hasNext": false
+}
+```
+
+## Testing
+
+Unit tests (no Docker/PostgreSQL required):
+
+```bash
+mvn test
+```
+
+Included starter tests:
+- `src/test/java/com/example/booksearch/service/BookServiceTest.java` (search guard/normalization + DTO mapping)
+- `src/test/java/com/example/booksearch/controller/BookControllerTest.java` (MockMvc API shape + paging validation)
 
 ## Tips
 

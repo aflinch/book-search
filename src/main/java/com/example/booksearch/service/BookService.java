@@ -1,8 +1,12 @@
 package com.example.booksearch.service;
 
 import com.example.booksearch.dto.BookResponse;
+import com.example.booksearch.dto.SearchResponse;
 import com.example.booksearch.model.Book;
 import com.example.booksearch.repository.BookRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -23,22 +27,36 @@ public class BookService {
 
     public List<BookResponse> findAll() {
         // TODO: Add pagination/sorting (e.g., Pageable) for larger datasets.
+        // For now this is a simple read-all path to keep the first vertical slice small.
         return bookRepository.findAll().stream()
                 .map(this::toResponse)
                 .toList();
     }
 
-    public List<BookResponse> search(String query) {
-        // Guard against empty searches; controller validation can be added later.
+    public SearchResponse<BookResponse> search(String query, String author, Integer year, int page, int size) {
+        // Guard against empty searches so we don't run an unnecessary DB query.
         if (query == null || query.isBlank()) {
-            return List.of();
+            return new SearchResponse<>(List.of(), page, size, 0, 0, false);
         }
+
+        // Normalize inputs before passing them to the repository query.
+        String q = query.trim();
+        String authorFilter = (author == null || author.isBlank()) ? null : author.trim();
+        Pageable pageable = PageRequest.of(page, size);
+
         // Uses PostgreSQL FTS (search_vector + plainto_tsquery) via a native query.
-        return bookRepository
-                .searchFullText(query.trim())
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        // The repository returns a Spring Page; we convert it to a stable API response shape.
+        Page<BookResponse> result = bookRepository
+                .searchFullText(q, authorFilter, year, pageable)
+                .map(this::toResponse);
+
+        return new SearchResponse<>(
+                result.getContent(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.hasNext());
     }
 
     // Centralized entity -> API DTO mapping.
