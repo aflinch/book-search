@@ -48,6 +48,10 @@ A scaffold for building a book search API with **Java, Maven, Spring Boot, Postg
    ```bash
    docker exec -i book-search-db psql -U booksearch -d booksearch < src/main/resources/db/sample-data.sql
    ```
+   If you load sample data this way, refresh `search_vector` (the loader script does this automatically):
+   ```bash
+   docker exec -i book-search-db psql -U booksearch -d booksearch -c "UPDATE books SET search_vector = setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(author, '')), 'B') || setweight(to_tsvector('english', coalesce(description, '')), 'C');"
+   ```
 
 3. **Run the API**
    ```bash
@@ -61,7 +65,7 @@ A scaffold for building a book search API with **Java, Maven, Spring Boot, Postg
    curl http://localhost:8080/api/insights/summary
    ```
 
-> Note: Search currently uses a simple case-insensitive title/author match. Upgrading to PostgreSQL full-text search (`search_vector` + `plainto_tsquery`) is a key next step. The insights endpoint is still a stub.
+> Note: Search uses PostgreSQL full-text search (`search_vector` + `plainto_tsquery`/`ts_rank`). If you load data manually, refresh `search_vector` (see schema/script). The insights endpoint is still a stub.
 
 ## Configuration
 
@@ -98,9 +102,10 @@ Springdoc OpenAPI is included in `pom.xml`. When the app is running:
    ./scripts/load-data.sh data/books.csv
    ```
 
-4. **Refresh the full-text search vector** (the script includes an example). Confirm with:
+4. **Refresh the full-text search vector** (the load script does this automatically; run manually for ad-hoc SQL loads). Confirm with:
    ```bash
    docker exec -it book-search-db psql -U booksearch -d booksearch -c "SELECT count(*) FROM books;"
+   docker exec -it book-search-db psql -U booksearch -d booksearch -c "SELECT count(*) FROM books WHERE search_vector IS NULL;"
    ```
 
 ## Implementation roadmap (suggested)
@@ -118,8 +123,8 @@ Work through these in order; each maps to a core learning objective.
 - [ ] Validate row counts and spot-check records
 
 ### 3) Search API
-- [x] Basic `GET /api/books` and `GET /api/books/search?q=...` (simple LIKE-style match)
-- [ ] Upgrade search to PostgreSQL full-text search (`tsvector`/`plainto_tsquery`, ranking)
+- [x] Basic `GET /api/books` and `GET /api/books/search?q=...`
+- [x] Upgrade search to PostgreSQL full-text search (`tsvector`/`plainto_tsquery`, ranking)
 - [ ] Support filters like `author` and `year` (query params)
 - [ ] Add pagination (`page`, `size`) and sorting
 
@@ -136,7 +141,7 @@ Work through these in order; each maps to a core learning objective.
 ## API sketch
 
 - `GET /api/books` — list books (implemented; add pagination next)
-- `GET /api/books/search?q=java` — basic search (implemented; add FTS + filters next)
+- `GET /api/books/search?q=java` — full-text search (implemented; add filters next)
 - `GET /api/books/search?q=java&year=2017&author=martin` — target search API (to implement)
 - `GET /api/insights/summary` — dataset summary (stub)
 - `GET /api/insights/publication-years` — year histogram (to implement)

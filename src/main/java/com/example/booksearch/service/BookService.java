@@ -29,10 +29,13 @@ public class BookService {
     }
 
     public List<BookResponse> search(String query) {
-        // Current implementation uses a simple LIKE-style match via Spring Data naming.
-        // TODO: Upgrade to PostgreSQL full-text search using search_vector and plainto_tsquery.
+        // Guard against empty searches; controller validation can be added later.
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        // Uses PostgreSQL FTS (search_vector + plainto_tsquery) via a native query.
         return bookRepository
-                .findByTitleContainingIgnoreCaseOrAuthorContainingIgnoreCase(query, query)
+                .searchFullText(query.trim())
                 .stream()
                 .map(this::toResponse)
                 .toList();

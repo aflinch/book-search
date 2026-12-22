@@ -33,7 +33,7 @@ public class BookController {
     // GET /api/books/search?q=...
     @GetMapping("/search")
     public List<BookResponse> searchBooks(@RequestParam(name = "q") String query) {
-        // TODO: Add validation, pagination, and optional filters (year, author).
+        // Full-text search is implemented in the repository/service; add validation/filters next.
         return bookService.search(query);
     }
 }
