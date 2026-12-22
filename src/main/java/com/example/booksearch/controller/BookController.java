@@ -9,6 +9,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * REST endpoints for listing and searching books.
+ * Base path: /api/books
+ */
 @RestController
 @RequestMapping("/api/books")
 public class BookController {
@@ -19,12 +23,14 @@ public class BookController {
         this.bookService = bookService;
     }
 
+    // GET /api/books
     @GetMapping
     public List<BookResponse> listBooks() {
-        // TODO: Replace with paginated response.
+        // TODO: Replace with paginated response (page/size/sort).
         return bookService.findAll();
     }
 
+    // GET /api/books/search?q=...
     @GetMapping("/search")
     public List<BookResponse> searchBooks(@RequestParam(name = "q") String query) {
         // TODO: Add validation, pagination, and optional filters (year, author).

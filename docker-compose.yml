@@ -1,19 +1,25 @@
 services:
   db:
+    # Local PostgreSQL for development.
     image: postgres:16
     container_name: book-search-db
     environment:
+      # These values must match the app defaults in application.yml/.env.example.
       POSTGRES_DB: booksearch
       POSTGRES_USER: booksearch
       POSTGRES_PASSWORD: booksearch
     ports:
+      # Expose Postgres to the host for the Spring Boot app and psql clients.
       - "5432:5432"
     volumes:
+      # Persist database data across container restarts.
       - pgdata:/var/lib/postgresql/data
+      # Runs automatically only on first init of an empty data volume.
       - ./src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      # Optional: load sample data on first run
+      # Optional: load sample data on first run (uncomment to enable).
       # - ./src/main/resources/db/sample-data.sql:/docker-entrypoint-initdb.d/02-sample-data.sql:ro
     healthcheck:
+      # Used by Docker to report when the DB is ready to accept connections.
       test: ["CMD-SHELL", "pg_isready -U booksearch -d booksearch"]
       interval: 5s
       timeout: 5s

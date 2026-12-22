@@ -1,5 +1,9 @@
 package com.example.booksearch.dto;
 
+/**
+ * API response shape for book data.
+ * Separates the API contract from the JPA entity.
+ */
 public class BookResponse {
     private Long id;
     private String title;
@@ -7,8 +11,9 @@ public class BookResponse {
     private Integer publicationYear;
     private String description;
 
-    // TODO: Map from Book entity (manually or with a mapper).
+    // TODO: Map from Book entity (manually or with a mapper) in a dedicated mapper class if this grows.
 
+    // Default constructor for JSON serialization frameworks.
     public BookResponse() {
     }
 

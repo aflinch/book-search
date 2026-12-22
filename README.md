@@ -7,7 +7,7 @@ A scaffold for building a book search API with **Java, Maven, Spring Boot, Postg
 - A PostgreSQL-backed book catalog with full-text search
 - REST APIs for searching books and generating insights (by year, author, etc.)
 - A Dockerized local development setup
-- Tested, documented endpoints (Postman or VS Code REST Client)
+- Tested, documented endpoints (Postman, Swagger UI, or VS Code REST Client)
 
 ## Project structure
 
@@ -17,12 +17,12 @@ A scaffold for building a book search API with **Java, Maven, Spring Boot, Postg
 ├── scripts/
 │   └── load-data.sh                   # Starter data-loading script (adapt to your dataset)
 ├── src/main/java/com/example/booksearch/
-│   ├── BookSearchApplication.java
-│   ├── controller/                    # REST endpoints (stubs)
-│   ├── service/                       # Business logic (TODOs)
-│   ├── repository/                    # Spring Data JPA + search queries (TODOs)
-│   ├── model/                         # JPA entity
-│   └── dto/                           # API responses
+│   ├── BookSearchApplication.java     # Spring Boot entry point
+│   ├── controller/                    # REST endpoints (Book + Insights)
+│   ├── service/                       # Business logic / DTO mapping
+│   ├── repository/                    # Spring Data JPA queries
+│   ├── model/                         # JPA entity (Book)
+│   └── dto/                           # API response models
 ├── src/main/resources/
 │   ├── application.yml                # DB config via env vars
 │   └── db/
@@ -44,17 +44,24 @@ A scaffold for building a book search API with **Java, Maven, Spring Boot, Postg
    docker compose up -d
    ```
 
-2. **Run the API**
+2. **(Optional) Load sample data**
+   ```bash
+   docker exec -i book-search-db psql -U booksearch -d booksearch < src/main/resources/db/sample-data.sql
+   ```
+
+3. **Run the API**
    ```bash
    mvn spring-boot:run
    ```
 
-3. **Check the stub endpoint**
+4. **Try the endpoints**
    ```bash
+   curl http://localhost:8080/api/books
+   curl "http://localhost:8080/api/books/search?q=clean"
    curl http://localhost:8080/api/insights/summary
    ```
 
-> Note: `GET /api/books` and `GET /api/books/search` throw `TODO` errors until you implement them.
+> Note: Search currently uses a simple case-insensitive title/author match. Upgrading to PostgreSQL full-text search (`search_vector` + `plainto_tsquery`) is a key next step. The insights endpoint is still a stub.
 
 ## Configuration
 
@@ -66,6 +73,13 @@ Environment variables (see `.env.example`):
 - `DB_USER` (default `booksearch`)
 - `DB_PASSWORD` (default `booksearch`)
 - `PORT` (default `8080`)
+
+## API docs (Swagger UI)
+
+Springdoc OpenAPI is included in `pom.xml`. When the app is running:
+
+- Swagger UI: `http://localhost:8080/swagger-ui/index.html`
+- OpenAPI JSON: `http://localhost:8080/v3/api-docs`
 
 ## Data: download & load (learning exercise)
 
@@ -104,7 +118,8 @@ Work through these in order; each maps to a core learning objective.
 - [ ] Validate row counts and spot-check records
 
 ### 3) Search API
-- [ ] Implement `GET /api/books/search?q=...` using PostgreSQL full-text search
+- [x] Basic `GET /api/books` and `GET /api/books/search?q=...` (simple LIKE-style match)
+- [ ] Upgrade search to PostgreSQL full-text search (`tsvector`/`plainto_tsquery`, ranking)
 - [ ] Support filters like `author` and `year` (query params)
 - [ ] Add pagination (`page`, `size`) and sorting
 
@@ -118,13 +133,14 @@ Work through these in order; each maps to a core learning objective.
 - [ ] Write tests (consider Testcontainers for PostgreSQL)
 - [ ] Document endpoints (Postman collection or `.http` files)
 
-## API sketch (to implement)
+## API sketch
 
-- `GET /api/books` — list books (add pagination)
-- `GET /api/books/search?q=java&year=2017&author=martin` — full-text search + filters
-- `GET /api/insights/summary` — dataset summary
-- `GET /api/insights/publication-years` — year histogram
-- `GET /api/insights/top-authors?limit=10` — top authors
+- `GET /api/books` — list books (implemented; add pagination next)
+- `GET /api/books/search?q=java` — basic search (implemented; add FTS + filters next)
+- `GET /api/books/search?q=java&year=2017&author=martin` — target search API (to implement)
+- `GET /api/insights/summary` — dataset summary (stub)
+- `GET /api/insights/publication-years` — year histogram (to implement)
+- `GET /api/insights/top-authors?limit=10` — top authors (to implement)
 
 ## Tips
 

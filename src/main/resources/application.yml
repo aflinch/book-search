@@ -2,23 +2,30 @@ spring:
   application:
     name: book-search
   datasource:
+    # DB connection settings; defaults match docker-compose.yml for local dev.
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:booksearch}
     username: ${DB_USER:booksearch}
     password: ${DB_PASSWORD:booksearch}
   jpa:
     hibernate:
+      # Validate schema against entities; create/update schema via SQL scripts instead.
       ddl-auto: validate
     properties:
       hibernate:
+        # Pretty-print SQL in logs for learning/debugging.
         format_sql: true
+    # Avoid lazy-loading during view rendering; keeps service boundaries explicit.
     open-in-view: false
   sql:
     init:
+      # Schema is managed by Docker init scripts / manual SQL, not Spring Boot auto-init.
       mode: never
 
 server:
+  # HTTP port for the API (Swagger UI will be served on this port too).
   port: ${PORT:8080}
 
 logging:
   level:
+    # Show SQL statements in logs; useful while developing queries.
     org.hibernate.SQL: debug
