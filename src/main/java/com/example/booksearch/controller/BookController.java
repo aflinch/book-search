@@ -5,6 +5,7 @@ import com.example.booksearch.dto.SearchResponse;
 import com.example.booksearch.service.BookService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,15 +31,16 @@ public class BookController {
 
     // GET /api/books
     @GetMapping
-    public List<BookResponse> listBooks() {
-        // TODO: Replace with paginated response (page/size/sort).
-        return bookService.findAll();
+    public SearchResponse<BookResponse> listBooks(
+            @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "size", defaultValue = "20") @Min(1) @Max(100) int size) {
+        return bookService.findAll(page, size);
     }
 
     // GET /api/books/search?q=...&author=...&year=...&page=...&size=...
     @GetMapping("/search")
     public SearchResponse<BookResponse> searchBooks(
-            @RequestParam(name = "q") String query,
+            @RequestParam(name = "q") @NotBlank String query,
             @RequestParam(name = "author", required = false) String author,
             @RequestParam(name = "year", required = false) Integer year,
             @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,

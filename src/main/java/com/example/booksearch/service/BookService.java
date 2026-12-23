@@ -7,6 +7,7 @@ import com.example.booksearch.repository.BookRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -25,12 +26,11 @@ public class BookService {
         this.bookRepository = bookRepository;
     }
 
-    public List<BookResponse> findAll() {
-        // TODO: Add pagination/sorting (e.g., Pageable) for larger datasets.
-        // For now this is a simple read-all path to keep the first vertical slice small.
-        return bookRepository.findAll().stream()
-                .map(this::toResponse)
-                .toList();
+    public SearchResponse<BookResponse> findAll(int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
+        Page<BookResponse> result = bookRepository.findAll(pageable).map(this::toResponse);
+        return new SearchResponse<>(result.getContent(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages(), result.hasNext());
     }
 
     public SearchResponse<BookResponse> search(String query, String author, Integer year, int page, int size) {
