@@ -63,9 +63,11 @@ A scaffold for building a book search API with **Java, Maven, Spring Boot, Postg
    curl http://localhost:8080/api/books
    curl "http://localhost:8080/api/books/search?q=clean"
    curl http://localhost:8080/api/insights/summary
+   curl http://localhost:8080/api/insights/publication-years
+   curl "http://localhost:8080/api/insights/top-authors?limit=5"
    ```
 
-> Note: Search uses PostgreSQL full-text search (`search_vector` + `plainto_tsquery`/`ts_rank`). If you load data manually, refresh `search_vector` (see schema/script). The insights endpoint is still a stub.
+> Note: Search uses PostgreSQL full-text search (`search_vector` + `plainto_tsquery`/`ts_rank`), and insights use real JPQL aggregation queries. If you load data manually, refresh `search_vector` (see schema/script).
 
 ## Configuration
 
@@ -130,9 +132,10 @@ Work through these in order; each maps to a core learning objective.
 - [ ] Add sorting and richer validation/error responses
 
 ### 4) Insights API
-- [ ] `GET /api/insights/publication-years` (counts per year)
-- [ ] `GET /api/insights/top-authors` (top N authors)
-- [ ] `GET /api/insights/summary` (totals, min/max year, etc.)
+- [x] `GET /api/insights/publication-years` (counts per year)
+- [x] `GET /api/insights/top-authors` (top N authors; `limit` clamped to 1..100)
+- [x] `GET /api/insights/summary` (totals, min/max year, distinct authors)
+- [ ] Add filters / date-range options to insights aggregations
 
 ### 5) Quality & docs
 - [x] Add starter unit tests (service + controller slice)
@@ -142,11 +145,11 @@ Work through these in order; each maps to a core learning objective.
 
 ## API sketch
 
-- `GET /api/books` — list books (implemented; add pagination next)
+- `GET /api/books?page=0&size=20` — paginated book list (implemented)
 - `GET /api/books/search?q=java&author=martin&year=2008&page=0&size=20` — FTS search + filters + pagination (implemented)
-- `GET /api/insights/summary` — dataset summary (stub)
-- `GET /api/insights/publication-years` — year histogram (to implement)
-- `GET /api/insights/top-authors?limit=10` — top authors (to implement)
+- `GET /api/insights/summary` — dataset summary (implemented)
+- `GET /api/insights/publication-years` — year histogram (implemented)
+- `GET /api/insights/top-authors?limit=10` — top authors (implemented)
 
 Search response shape (stable custom DTO, not Spring `Page`):
 ```json
@@ -160,6 +163,25 @@ Search response shape (stable custom DTO, not Spring `Page`):
 }
 ```
 
+Insights response shapes (`minPublicationYear`/`maxPublicationYear` are `null` for an empty table):
+
+`GET /api/insights/summary`
+```json
+{ "totalBooks": 3, "minPublicationYear": 1997, "maxPublicationYear": 2008, "distinctAuthors": 2 }
+```
+
+`GET /api/insights/publication-years`
+```json
+[{ "year": 1997, "bookCount": 1 }, { "year": 2008, "bookCount": 2 }]
+```
+
+`GET /api/insights/top-authors?limit=10`
+```json
+[{ "author": "Robert C. Martin", "bookCount": 2 }]
+```
+
+The insights aggregations are JPQL `GROUP BY`/`COUNT` queries in `BookRepository`; `InsightsService` clamps the `limit` for top authors and `InsightsController` exposes typed DTOs so Swagger UI documents the schemas.
+
 ## Testing
 
 Unit tests (no Docker/PostgreSQL required):
@@ -171,6 +193,8 @@ mvn test
 Included starter tests:
 - `src/test/java/com/example/booksearch/service/BookServiceTest.java` (search guard/normalization + DTO mapping)
 - `src/test/java/com/example/booksearch/controller/BookControllerTest.java` (MockMvc API shape + paging validation)
+- `src/test/java/com/example/booksearch/service/InsightsServiceTest.java` (insights delegation + limit clamping)
+- `src/test/java/com/example/booksearch/controller/InsightsControllerTest.java` (MockMvc insights response shapes)
 
 ## Tips
 

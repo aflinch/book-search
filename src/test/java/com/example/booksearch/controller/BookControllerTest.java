@@ -26,16 +26,24 @@ class BookControllerTest {
     private BookService bookService;
 
     @Test
-    void listBooksReturnsBookArray() throws Exception {
-        when(bookService.findAll()).thenReturn(List.of(
-                new BookResponse(1L, "Clean Code", "Robert C. Martin", 2008, "A handbook of agile software craftsmanship.")
-        ));
+    void listBooksReturnsStableSearchResponseShape() throws Exception {
+        SearchResponse<BookResponse> response = new SearchResponse<>(
+                List.of(new BookResponse(1L, "Clean Code", "Robert C. Martin", 2008,
+                        "A handbook of agile software craftsmanship.")),
+                0,
+                20,
+                1,
+                1,
+                false
+        );
+        when(bookService.findAll(0, 20)).thenReturn(response);
 
         mockMvc.perform(get("/api/books"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(1))
-                .andExpect(jsonPath("$[0].title").value("Clean Code"))
-                .andExpect(jsonPath("$[0].author").value("Robert C. Martin"));
+                .andExpect(jsonPath("$.items[0].id").value(1))
+                .andExpect(jsonPath("$.items[0].title").value("Clean Code"))
+                .andExpect(jsonPath("$.items[0].author").value("Robert C. Martin"))
+                .andExpect(jsonPath("$.totalItems").value(1));
     }
 
     @Test
