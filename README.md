@@ -168,7 +168,7 @@ Work through these in order; each maps to a core learning objective.
 ### 5) Quality & docs
 - [x] Add starter unit tests (service + controller slice)
 - [ ] Add request validation/error handling for domain cases
-- [ ] Add PostgreSQL integration tests (Testcontainers)
+- [x] Add PostgreSQL integration tests (Testcontainers)
 - [ ] Document endpoints (Postman collection or `.http` files)
 
 ## API sketch
@@ -212,17 +212,20 @@ The insights aggregations are JPQL `GROUP BY`/`COUNT` queries in `BookRepository
 
 ## Testing
 
-Unit tests (no Docker/PostgreSQL required):
+Run all tests (requires Docker for Testcontainers):
 
 ```bash
 mvn test
 ```
 
-Included starter tests:
+Included tests:
 - `src/test/java/com/example/booksearch/service/BookServiceTest.java` (search guard/normalization + DTO mapping)
 - `src/test/java/com/example/booksearch/controller/BookControllerTest.java` (MockMvc API shape + paging validation)
 - `src/test/java/com/example/booksearch/service/InsightsServiceTest.java` (insights delegation + limit clamping)
 - `src/test/java/com/example/booksearch/controller/InsightsControllerTest.java` (MockMvc insights response shapes)
+- `src/test/java/com/example/booksearch/BookRepositoryIntegrationTest.java` (real PostgreSQL FTS, generated `search_vector`, pagination, and aggregations via Testcontainers)
+
+Testcontainers uses Docker API `1.44` (set in `pom.xml` surefire `argLine`) for compatibility with Docker Engine 29+.
 
 ## Tips
 

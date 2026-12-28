@@ -70,6 +70,10 @@ public interface BookRepository extends JpaRepository<Book, Long> {
                               @Param("year") Integer year,
                               Pageable pageable);
 
+    // Helper for verifying the generated search_vector column is populated for every row.
+    @Query(value = "SELECT count(*) FROM books WHERE search_vector IS NULL", nativeQuery = true)
+    long countNullSearchVectors();
+
     // Legacy/simple derived query kept for reference while learning the FTS upgrade.
     List<Book> findByTitleContainingIgnoreCaseOrAuthorContainingIgnoreCase(String title, String author);
 }
