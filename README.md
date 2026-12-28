@@ -87,42 +87,70 @@ Springdoc OpenAPI is included in `pom.xml`. When the app is running:
 - Swagger UI: `http://localhost:8080/swagger-ui/index.html`
 - OpenAPI JSON: `http://localhost:8080/v3/api-docs`
 
-## Data: download & load (learning exercise)
+## Data: download & load
 
-1. **Choose a public dataset** (examples):
-   - Project Gutenberg metadata
-   - Open Library dumps
-   - A curated books CSV from a public archive
+The data pipeline uses the **official Project Gutenberg catalog CSV** (`https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv`, ~20 MB, public domain, no API key). Artifacts live in `data/` (ignored by git so raw/derived CSVs are not committed).
 
-2. **Inspect the fields** you get (title, author, year, subjects, description, etc.) and adapt:
-   - `src/main/resources/db/schema.sql`
-   - `src/main/java/com/example/booksearch/model/Book.java`
-   - `scripts/load-data.sh` (column list in `\copy`)
+```bash
+# 1. Download the raw archive -> data/pg_catalog.csv
+./scripts/download-data.sh
 
-3. **Load the data** into the running container:
-   ```bash
-   ./scripts/load-data.sh data/books.csv
-   ```
+# 2. Clean/validate -> data/books.csv (columns: title,author,publication_year,description)
+python3 scripts/prepare-gutenberg.py
 
-4. **Refresh the full-text search vector** (the load script does this automatically; run manually for ad-hoc SQL loads). Confirm with:
-   ```bash
-   docker exec -it book-search-db psql -U booksearch -d booksearch -c "SELECT count(*) FROM books;"
-   docker exec -it book-search-db psql -U booksearch -d booksearch -c "SELECT count(*) FROM books WHERE search_vector IS NULL;"
-   ```
+# 3. Inject into Postgres (search_vector is generated automatically)
+./scripts/load-data.sh
+```
+
+**How injection works, step by step:**
+
+1. **Download** (`scripts/download-data.sh`) fetches `pg_catalog.csv` with `curl`, skipping the download if the file already exists.
+2. **Prepare** (`scripts/prepare-gutenberg.py`) reads the ~80k raw rows with Python's `csv` module and applies validation/cleaning:
+   - keeps only `Type=Text` and `Language=en` rows (matching the `'english'` FTS config),
+   - requires a non-blank `Title`,
+   - normalizes author strings such as `Jefferson, Thomas, 1743-1826` -> `Thomas Jefferson` (and strips trailing life dates),
+   - parses `Issued` `YYYY-MM-DD` into `publication_year` (1400..2100; blank otherwise),
+   - puts `Subjects` into `description` so the FTS index has searchable body text,
+   - writes a header-only CSV `title,author,publication_year,description` and prints row counts.
+3. **Inject** (`scripts/load-data.sh`) copies `data/books.csv` into the `book-search-db` container and runs `psql -v ON_ERROR_STOP=1` inside a transaction:
+   - `\copy books(title,author,publication_year,description) FROM '/tmp/books.csv' WITH (FORMAT csv, HEADER true)` streams the file into PostgreSQL,
+   - no manual `UPDATE` is needed: `search_vector` is a `GENERATED ALWAYS AS ... STORED` column (`schema.sql`) that Postgres computes on every insert/update, weighting title `A`, author `B`, description `C`, so the GIN index stays current automatically,
+   - `COMMIT` + a summary `SELECT` verify totals and year bounds.
+
+**Data caveat:** `publication_year` comes from Gutenberg's *edition issue date* (`Issued`), not the work's original publication date, so it starts around 1971. It's a clean, valid integer for year filters and insights; swapping in original publication years is a good next exercise.
+
+Confirm the load and FTS index:
+```bash
+docker exec -it book-search-db psql -U booksearch -d booksearch -c "SELECT count(*) AS total_books, count(search_vector) AS indexed_books FROM books;"
+docker exec -it book-search-db psql -U booksearch -d booksearch -c "SELECT title, author FROM books WHERE search_vector @@ plainto_tsquery('english','pride and prejudice') ORDER BY ts_rank(search_vector, plainto_tsquery('english','pride and prejudice')) DESC LIMIT 5;"
+```
+
+**Adapting to another archive:** change the cleaning logic in `scripts/prepare-gutenberg.py` and the column list in `scripts/load-data.sh` to match your CSV; the schema and API stay the same.
+
+### Upgrading an existing database to a generated `search_vector`
+
+`schema.sql` only runs when Docker initializes an empty data volume. For databases created before the generated column, apply `src/main/resources/db/migrations/002-generated-search-vector.sql` once (converts the old column in place, preserving data):
+
+```bash
+docker exec -i book-search-db psql -v ON_ERROR_STOP=1 -U booksearch -d booksearch \
+  < src/main/resources/db/migrations/002-generated-search-vector.sql
+```
+
+Or start fresh: `docker compose down -v && docker compose up -d`, then rerun the three data scripts above.
 
 ## Implementation roadmap (suggested)
 
 Work through these in order; each maps to a core learning objective.
 
 ### 1) Database & schema
-- [ ] Finalize `books` table columns for your dataset
-- [ ] Add/adjust indexes (B-tree for filters, GIN for `search_vector`)
-- [ ] Decide how `search_vector` is maintained (manual refresh, trigger, or generated column)
+- [x] Finalize `books` table columns for your dataset
+- [x] Add/adjust indexes (B-tree for filters, GIN for `search_vector`)
+- [x] Maintain `search_vector` via a `GENERATED ALWAYS AS ... STORED` column
 
 ### 2) Data ingestion
-- [ ] Download and clean the dataset
-- [ ] Make `scripts/load-data.sh` work for your format
-- [ ] Validate row counts and spot-check records
+- [x] Download and clean the Project Gutenberg catalog dataset
+- [x] Make `scripts/load-data.sh` work for your format
+- [x] Validate row counts and spot-check records
 
 ### 3) Search API
 - [x] Basic `GET /api/books` and `GET /api/books/search?q=...` (simple LIKE-style match)

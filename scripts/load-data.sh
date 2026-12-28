@@ -1,25 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Starter script for loading a downloaded dataset into PostgreSQL.
-# Adapt the COPY command to match the dataset format you choose.
+# Loads a prepared CSV into PostgreSQL and refreshes the full-text search vector.
+# Expected CSV columns (with header): title,author,publication_year,description
 #
 # Usage:
-#   ./scripts/load-data.sh path/to/books.csv
+#   ./scripts/load-data.sh [path/to/books.csv]   # defaults to data/books.csv
 #
 # Prereqs:
 #   - Docker container `book-search-db` running (docker compose up -d)
-#   - A CSV with headers matching the columns you import
+#   - Prepared CSV from scripts/prepare-gutenberg.py
 
-# Require a CSV path argument.
-if [ $# -lt 1 ]; then
-  echo "Usage: $0 <path-to-csv>"
-  exit 1
-fi
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CSV_PATH="${1:-$ROOT_DIR/data/books.csv}"
 
-CSV_PATH="$1"
 if [ ! -f "$CSV_PATH" ]; then
   echo "File not found: $CSV_PATH"
+  echo "Run scripts/download-data.sh and scripts/prepare-gutenberg.py first."
   exit 1
 fi
 
@@ -27,20 +24,20 @@ fi
 echo "Copying $CSV_PATH into container..."
 docker cp "$CSV_PATH" book-search-db:/tmp/books.csv
 
-# Load rows and refresh the search index data used by full-text search.
-echo "Loading data into books table (edit columns to match your CSV)..."
-docker exec -i book-search-db psql -U booksearch -d booksearch <<'SQL'
--- TODO: Adjust column list to match your dataset.
--- Example expects CSV columns: title,author,publication_year,description
+# Load rows with \copy (client-side); search_vector is computed automatically by Postgres.
+echo "Loading data into books table..."
+docker exec -i book-search-db psql -v ON_ERROR_STOP=1 -U booksearch -d booksearch <<'SQL'
+BEGIN;
+
 \copy books(title,author,publication_year,description) FROM '/tmp/books.csv' WITH (FORMAT csv, HEADER true);
 
--- Refresh full-text search vector after import.
--- Re-run this whenever book text fields change.
-UPDATE books
-SET search_vector =
-    setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
-    setweight(to_tsvector('english', coalesce(author, '')), 'B') ||
-    setweight(to_tsvector('english', coalesce(description, '')), 'C');
+COMMIT;
+
+SELECT count(*) AS total_books,
+       count(search_vector) AS indexed_books,
+       min(publication_year) AS min_year,
+       max(publication_year) AS max_year
+FROM books;
 SQL
 
 echo "Done."
