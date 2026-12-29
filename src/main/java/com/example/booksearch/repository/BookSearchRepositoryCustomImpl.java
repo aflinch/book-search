@@ -1,0 +1,52 @@
+package com.example.booksearch.repository;
+
+import com.example.booksearch.dto.BookSort;
+import com.example.booksearch.dto.SortDirection;
+import com.example.booksearch.model.Book;
+import jakarta.persistence.EntityManager;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+
+@Repository
+public class BookSearchRepositoryCustomImpl implements BookSearchRepositoryCustom {
+
+    private static final String WHERE = """
+        WHERE search_vector @@ plainto_tsquery('english', CAST(:q AS TEXT))
+          AND (CAST(:author AS TEXT) IS NULL OR author ILIKE CONCAT('%', CAST(:author AS TEXT), '%'))
+          AND (CAST(:year AS INTEGER) IS NULL OR publication_year = CAST(:year AS INTEGER))
+        """;
+    private static final String COUNT_SQL = "SELECT count(*) FROM books " + WHERE;
+
+    private final EntityManager em;
+
+    public BookSearchRepositoryCustomImpl(EntityManager em) {
+        this.em = em;
+    }
+
+    @Override
+    public Page<Book> searchFullText(String q, String author, Integer year,
+                                     BookSort sort, SortDirection dir, int page, int size) {
+        String sql = "SELECT * FROM books " + WHERE
+                + " ORDER BY " + sort.orderBy(dir) + ", id ASC";
+
+        List<Book> content = em.createNativeQuery(sql, Book.class)
+                .setParameter("q", q)
+                .setParameter("author", author)
+                .setParameter("year", year)
+                .setFirstResult(page * size)
+                .setMaxResults(size)
+                .getResultList();
+
+        long total = ((Number) em.createNativeQuery(COUNT_SQL, Long.class)
+                .setParameter("q", q)
+                .setParameter("author", author)
+                .setParameter("year", year)
+                .getSingleResult()).longValue();
+
+        return new PageImpl<>(content, PageRequest.of(page, size), total);
+    }
+}

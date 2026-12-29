@@ -1,7 +1,9 @@
 package com.example.booksearch.controller;
 
 import com.example.booksearch.dto.BookResponse;
+import com.example.booksearch.dto.BookSort;
 import com.example.booksearch.dto.SearchResponse;
+import com.example.booksearch.dto.SortDirection;
 import com.example.booksearch.service.BookService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +38,7 @@ class BookControllerTest {
                 1,
                 false
         );
-        when(bookService.findAll(0, 20)).thenReturn(response);
+        when(bookService.findAll(0, 20, BookSort.id, SortDirection.asc)).thenReturn(response);
 
         mockMvc.perform(get("/api/books"))
                 .andExpect(status().isOk())
@@ -44,6 +46,17 @@ class BookControllerTest {
                 .andExpect(jsonPath("$.items[0].title").value("Clean Code"))
                 .andExpect(jsonPath("$.items[0].author").value("Robert C. Martin"))
                 .andExpect(jsonPath("$.totalItems").value(1));
+    }
+
+    @Test
+    void listBooksPassesSortAndDirectionToService() throws Exception {
+        when(bookService.findAll(0, 20, BookSort.title, SortDirection.desc))
+                .thenReturn(new SearchResponse<>(List.of(), 0, 20, 0, 0, false));
+
+        mockMvc.perform(get("/api/books")
+                        .param("sort", "title")
+                        .param("dir", "desc"))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -56,7 +69,8 @@ class BookControllerTest {
                 1,
                 false
         );
-        when(bookService.search("clean", "martin", 2008, 0, 10)).thenReturn(response);
+        when(bookService.search("clean", "martin", 2008, 0, 10, BookSort.relevance, SortDirection.asc))
+                .thenReturn(response);
 
         mockMvc.perform(get("/api/books/search")
                         .param("q", "clean")
@@ -74,10 +88,42 @@ class BookControllerTest {
     }
 
     @Test
-    void searchBooksRejectsInvalidPagingParams() throws Exception {
+    void searchBooksPassesSortAndDirectionToService() throws Exception {
+        when(bookService.search("clean", null, null, 0, 20, BookSort.year, SortDirection.desc))
+                .thenReturn(new SearchResponse<>(List.of(), 0, 20, 0, 0, false));
+
+        mockMvc.perform(get("/api/books/search")
+                        .param("q", "clean")
+                        .param("sort", "year")
+                        .param("dir", "desc"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void searchBooksRejectsInvalidParams() throws Exception {
         mockMvc.perform(get("/api/books/search")
                         .param("q", "clean")
                         .param("page", "-1"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/books/search")
+                        .param("q", "clean")
+                        .param("size", "101"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/books/search")
+                        .param("q", "clean")
+                        .param("year", "-1"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/books/search")
+                        .param("q", "clean")
+                        .param("sort", "bogus"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/books/search")
+                        .param("q", "clean")
+                        .param("dir", "sideways"))
                 .andExpect(status().isBadRequest());
     }
 }

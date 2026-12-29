@@ -1,14 +1,17 @@
 package com.example.booksearch.service;
 
 import com.example.booksearch.dto.BookResponse;
+import com.example.booksearch.dto.BookSort;
 import com.example.booksearch.dto.SearchResponse;
+import com.example.booksearch.dto.SortDirection;
 import com.example.booksearch.model.Book;
 import com.example.booksearch.repository.BookRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -26,14 +29,18 @@ public class BookService {
         this.bookRepository = bookRepository;
     }
 
-    public SearchResponse<BookResponse> findAll(int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
-        Page<BookResponse> result = bookRepository.findAll(pageable).map(this::toResponse);
+    public SearchResponse<BookResponse> findAll(int page, int size, BookSort sort, SortDirection dir) {
+        if (sort == BookSort.relevance) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sort=relevance is only valid for /api/books/search");
+        }
+
+        Sort order = Sort.by(dir.spring(), sort.toProperty()).and(Sort.by(Sort.Direction.ASC, "id"));
+        Page<BookResponse> result = bookRepository.findAll(PageRequest.of(page, size, order)).map(this::toResponse);
         return new SearchResponse<>(result.getContent(), result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages(), result.hasNext());
     }
 
-    public SearchResponse<BookResponse> search(String query, String author, Integer year, int page, int size) {
+    public SearchResponse<BookResponse> search(String query, String author, Integer year, int page, int size, BookSort sort, SortDirection dir) {
         // Guard against empty searches so we don't run an unnecessary DB query.
         if (query == null || query.isBlank()) {
             return new SearchResponse<>(List.of(), page, size, 0, 0, false);
@@ -42,12 +49,11 @@ public class BookService {
         // Normalize inputs before passing them to the repository query.
         String q = query.trim();
         String authorFilter = (author == null || author.isBlank()) ? null : author.trim();
-        Pageable pageable = PageRequest.of(page, size);
 
         // Uses PostgreSQL FTS (search_vector + plainto_tsquery) via a native query.
         // The repository returns a Spring Page; we convert it to a stable API response shape.
         Page<BookResponse> result = bookRepository
-                .searchFullText(q, authorFilter, year, pageable)
+                .searchFullText(q, authorFilter, year, sort, dir, page, size)
                 .map(this::toResponse);
 
         return new SearchResponse<>(

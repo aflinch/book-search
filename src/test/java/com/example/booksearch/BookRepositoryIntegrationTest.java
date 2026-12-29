@@ -1,6 +1,8 @@
 package com.example.booksearch;
 
+import com.example.booksearch.dto.BookSort;
 import com.example.booksearch.dto.BookSummaryResponse;
+import com.example.booksearch.dto.SortDirection;
 import com.example.booksearch.dto.TopAuthorResponse;
 import com.example.booksearch.dto.YearCountResponse;
 import com.example.booksearch.model.Book;
@@ -61,7 +63,7 @@ class BookRepositoryIntegrationTest {
     @Test
     void searchFullTextFiltersAndRanksResults() {
         Page<Book> page = bookRepository.searchFullText(
-                "clean", "Martin", 2008, PageRequest.of(0, 10));
+                "clean", "Martin", 2008, BookSort.relevance, SortDirection.desc, 0, 10);
 
         assertEquals(1, page.getTotalElements());
         assertEquals("Clean Code", page.getContent().get(0).getTitle());
@@ -70,12 +72,27 @@ class BookRepositoryIntegrationTest {
     @Test
     void searchFullTextSupportsPagination() {
         Page<Book> page = bookRepository.searchFullText(
-                "clean", "Martin", null, PageRequest.of(0, 1));
+                "clean", "Martin", null, BookSort.relevance, SortDirection.desc, 0, 1);
 
         assertEquals(2, page.getTotalElements());
         assertEquals(2, page.getTotalPages());
         assertEquals(1, page.getContent().size());
         assertTrue(page.hasNext());
+    }
+
+    @Test
+    void searchFullTextSortsByTitleAndYear() {
+        Page<Book> byTitle = bookRepository.searchFullText(
+                "clean", null, null, BookSort.title, SortDirection.asc, 0, 10);
+
+        assertEquals(List.of("Clean Architecture", "Clean Code"),
+                byTitle.getContent().stream().map(Book::getTitle).toList());
+
+        Page<Book> byYear = bookRepository.searchFullText(
+                "clean", null, null, BookSort.year, SortDirection.desc, 0, 10);
+
+        assertEquals(List.of(2017, 2008),
+                byYear.getContent().stream().map(Book::getPublicationYear).toList());
     }
 
     @Test
