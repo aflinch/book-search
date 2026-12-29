@@ -1,5 +1,8 @@
 package com.example.booksearch.dto;
 
+/**
+ * Sort direction for {@code dir} query params: sql() for native SQL, spring() for JPA Sort.
+ */
 public enum SortDirection {
     asc("ASC", org.springframework.data.domain.Sort.Direction.ASC),
     desc("DESC", org.springframework.data.domain.Sort.Direction.DESC);

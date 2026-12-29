@@ -30,10 +30,12 @@ public class BookService {
     }
 
     public SearchResponse<BookResponse> findAll(int page, int size, BookSort sort, SortDirection dir) {
+        // Relevance ranking only exists for full-text search, not for a plain table listing.
         if (sort == BookSort.relevance) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sort=relevance is only valid for /api/books/search");
         }
 
+        // id ASC breaks ties so pagination stays stable when sort values repeat.
         Sort order = Sort.by(dir.spring(), sort.toProperty()).and(Sort.by(Sort.Direction.ASC, "id"));
         Page<BookResponse> result = bookRepository.findAll(PageRequest.of(page, size, order)).map(this::toResponse);
         return new SearchResponse<>(result.getContent(), result.getNumber(), result.getSize(),
@@ -50,8 +52,8 @@ public class BookService {
         String q = query.trim();
         String authorFilter = (author == null || author.isBlank()) ? null : author.trim();
 
-        // Uses PostgreSQL FTS (search_vector + plainto_tsquery) via a native query.
-        // The repository returns a Spring Page; we convert it to a stable API response shape.
+        // Uses PostgreSQL FTS (search_vector + plainto_tsquery) via the custom repository fragment.
+        // The fragment applies whitelisted sorting and returns a Spring Page; we map it to SearchResponse.
         Page<BookResponse> result = bookRepository
                 .searchFullText(q, authorFilter, year, sort, dir, page, size)
                 .map(this::toResponse);

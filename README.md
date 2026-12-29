@@ -18,11 +18,11 @@ A scaffold for building a book search API with **Java, Maven, Spring Boot, Postg
 │   └── load-data.sh                   # Starter data-loading script (adapt to your dataset)
 ├── src/main/java/com/example/booksearch/
 │   ├── BookSearchApplication.java     # Spring Boot entry point
-│   ├── controller/                    # REST endpoints (Book + Insights)
+│   ├── controller/                    # REST endpoints (Book + Insights + error mapping)
 │   ├── service/                       # Business logic / DTO mapping
-│   ├── repository/                    # Spring Data JPA queries
+│   ├── repository/                    # Spring Data JPA queries + native FTS fragment
 │   ├── model/                         # JPA entity (Book)
-│   └── dto/                           # API response models
+│   └── dto/                           # API response models, sort enums, FieldError
 ├── src/main/resources/
 │   ├── application.yml                # DB config via env vars
 │   └── db/
@@ -48,10 +48,7 @@ A scaffold for building a book search API with **Java, Maven, Spring Boot, Postg
    ```bash
    docker exec -i book-search-db psql -U booksearch -d booksearch < src/main/resources/db/sample-data.sql
    ```
-   If you load sample data this way, refresh `search_vector` (the loader script does this automatically):
-   ```bash
-   docker exec -i book-search-db psql -U booksearch -d booksearch -c "UPDATE books SET search_vector = setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(author, '')), 'B') || setweight(to_tsvector('english', coalesce(description, '')), 'C');"
-   ```
+   No manual `search_vector` refresh is needed: it is a `GENERATED ALWAYS AS ... STORED` column (`src/main/resources/db/schema.sql`), so PostgreSQL computes it on every insert/update.
 
 3. **Run the API**
    ```bash
@@ -67,7 +64,7 @@ A scaffold for building a book search API with **Java, Maven, Spring Boot, Postg
    curl "http://localhost:8080/api/insights/top-authors?limit=5"
    ```
 
-> Note: Search uses PostgreSQL full-text search (`search_vector` + `plainto_tsquery`/`ts_rank`), and insights use real JPQL aggregation queries. If you load data manually, refresh `search_vector` (see schema/script).
+> Note: Search uses PostgreSQL full-text search (`search_vector` + `plainto_tsquery`/`ts_rank`), and insights use real JPQL aggregation queries. `search_vector` is generated automatically by PostgreSQL.
 
 ## Configuration
 
@@ -86,6 +83,8 @@ Springdoc OpenAPI is included in `pom.xml`. When the app is running:
 
 - Swagger UI: `http://localhost:8080/swagger-ui/index.html`
 - OpenAPI JSON: `http://localhost:8080/v3/api-docs`
+
+Expand **Book Controller** and use **Try it out** on `/api/books` or `/api/books/search`. The `sort` and `dir` dropdowns show the allowed enum values; invalid values return `400`.
 
 ## Data: download & load
 
@@ -157,7 +156,8 @@ Work through these in order; each maps to a core learning objective.
 - [x] Upgrade search to PostgreSQL full-text search (`tsvector`/`plainto_tsquery`, ranking)
 - [x] Support filters like `author` and `year` (query params)
 - [x] Add pagination (`page`, `size`) and stable `SearchResponse` DTO
-- [ ] Add sorting and richer validation/error responses
+- [x] Add sorting (`sort`/`dir`) and input validation
+- [ ] Add richer validation/error responses (`ProblemDetail` + `fieldErrors`)
 
 ### 4) Insights API
 - [x] `GET /api/insights/publication-years` (counts per year)
@@ -173,8 +173,8 @@ Work through these in order; each maps to a core learning objective.
 
 ## API sketch
 
-- `GET /api/books?page=0&size=20` — paginated book list (implemented)
-- `GET /api/books/search?q=java&author=martin&year=2008&page=0&size=20` — FTS search + filters + pagination (implemented)
+- `GET /api/books?page=0&size=20&sort=id&dir=asc` — paginated book list (implemented)
+- `GET /api/books/search?q=java&author=martin&year=2008&sort=relevance&dir=asc&page=0&size=20` — FTS search + filters + sorting + pagination (implemented)
 - `GET /api/insights/summary` — dataset summary (implemented)
 - `GET /api/insights/publication-years` — year histogram (implemented)
 - `GET /api/insights/top-authors?limit=10` — top authors (implemented)
@@ -190,6 +190,13 @@ Search response shape (stable custom DTO, not Spring `Page`):
   "hasNext": false
 }
 ```
+
+**Sorting (`sort` and `dir`):**
+- `sort` accepts `id`, `title`, `author`, `year` on `/api/books`, plus `relevance` on `/api/books/search` (default `relevance` there, `id` on `/api/books`).
+- `dir` accepts `asc` or `desc` (default `asc`). It is ignored when `sort=relevance`, which always orders by `ts_rank(...) DESC`.
+- Text sorts use `LOWER(...)` with `NULLS LAST`; `id ASC` breaks ties so pagination is stable.
+- Native FTS sorting lives in `BookSearchRepositoryCustomImpl` and builds `ORDER BY` only from the `BookSort` enum whitelist.
+- Validation rejects unknown `sort`/`dir`, `sort=relevance` on `/api/books`, negative `page`, `size` outside `1..100`, `year` outside `0..2100`, blank `q`, and `q`/`author` longer than 200 characters with `400`.
 
 Insights response shapes (`minPublicationYear`/`maxPublicationYear` are `null` for an empty table):
 
@@ -219,11 +226,13 @@ mvn test
 ```
 
 Included tests:
-- `src/test/java/com/example/booksearch/service/BookServiceTest.java` (search guard/normalization + DTO mapping)
-- `src/test/java/com/example/booksearch/controller/BookControllerTest.java` (MockMvc API shape + paging validation)
+- `src/test/java/com/example/booksearch/dto/BookSortTest.java` (enum whitelist: JPA properties + SQL ORDER BY fragments)
+- `src/test/java/com/example/booksearch/repository/BookSearchRepositoryCustomImplTest.java` (native FTS SQL, parameter casts, pagination, and `PageImpl` assembly)
+- `src/test/java/com/example/booksearch/service/BookServiceTest.java` (search guard/normalization, sort delegation, and DTO mapping)
+- `src/test/java/com/example/booksearch/controller/BookControllerTest.java` (MockMvc API shape, sort/dir params, and validation errors)
 - `src/test/java/com/example/booksearch/service/InsightsServiceTest.java` (insights delegation + limit clamping)
 - `src/test/java/com/example/booksearch/controller/InsightsControllerTest.java` (MockMvc insights response shapes)
-- `src/test/java/com/example/booksearch/BookRepositoryIntegrationTest.java` (real PostgreSQL FTS, generated `search_vector`, pagination, and aggregations via Testcontainers)
+- `src/test/java/com/example/booksearch/BookRepositoryIntegrationTest.java` (real PostgreSQL FTS, generated `search_vector`, sorting, pagination, and aggregations via Testcontainers)
 
 Testcontainers uses Docker API `1.44` (set in `pom.xml` surefire `argLine`) for compatibility with Docker Engine 29+.
 

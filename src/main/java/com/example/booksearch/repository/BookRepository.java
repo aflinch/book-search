@@ -14,6 +14,7 @@ import java.util.List;
  * Data access layer for Book entities.
  * Spring Data JPA provides common CRUD methods out of the box.
  */
+// BookSearchRepositoryCustom adds the native FTS query implemented by BookSearchRepositoryCustomImpl.
 public interface BookRepository extends JpaRepository<Book, Long>, BookSearchRepositoryCustom {
     // Single-row aggregation for dataset totals; MIN/MAX/COUNT return null/0 when the table is empty.
     @Query("""
