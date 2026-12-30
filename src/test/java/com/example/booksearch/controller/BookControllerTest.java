@@ -9,7 +9,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -100,30 +102,55 @@ class BookControllerTest {
     }
 
     @Test
-    void searchBooksRejectsInvalidParams() throws Exception {
-        mockMvc.perform(get("/api/books/search")
-                        .param("q", "clean")
-                        .param("page", "-1"))
-                .andExpect(status().isBadRequest());
+    void validationErrorsReturnProblemDetailWithFieldErrors() throws Exception {
+        mockMvc.perform(get("/api/books/search").param("q", "clean").param("page", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.title").value("Bad Request"))
+                .andExpect(jsonPath("$.detail").value("Request validation failed"))
+                .andExpect(jsonPath("$.instance").value("/api/books/search"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("page"));
 
-        mockMvc.perform(get("/api/books/search")
-                        .param("q", "clean")
-                        .param("size", "101"))
-                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/books/search").param("q", "clean").param("size", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("size"));
 
-        mockMvc.perform(get("/api/books/search")
-                        .param("q", "clean")
-                        .param("year", "-1"))
-                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/books/search").param("q", "clean").param("year", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("year"));
 
-        mockMvc.perform(get("/api/books/search")
-                        .param("q", "clean")
-                        .param("sort", "bogus"))
-                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/books/search").param("q", "clean").param("sort", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Invalid value 'bogus' for parameter 'sort'"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("sort"));
 
-        mockMvc.perform(get("/api/books/search")
-                        .param("q", "clean")
-                        .param("dir", "sideways"))
-                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/books/search").param("q", "clean").param("dir", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("dir"));
+
+        mockMvc.perform(get("/api/books/search"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("q"));
+    }
+
+    @Test
+    void relevanceSortOnListReturnsProblemDetail() throws Exception {
+        when(bookService.findAll(0, 20, BookSort.relevance, SortDirection.asc))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "sort=relevance is only valid for /api/books/search"));
+
+        mockMvc.perform(get("/api/books").param("sort", "relevance"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value("sort=relevance is only valid for /api/books/search"))
+                .andExpect(jsonPath("$.instance").value("/api/books"));
+    }
+
+    @Test
+    void unknownPathReturns404ProblemDetail() throws Exception {
+        mockMvc.perform(get("/api/does-not-exist"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.instance").value("/api/does-not-exist"));
     }
 }

@@ -157,7 +157,7 @@ Work through these in order; each maps to a core learning objective.
 - [x] Support filters like `author` and `year` (query params)
 - [x] Add pagination (`page`, `size`) and stable `SearchResponse` DTO
 - [x] Add sorting (`sort`/`dir`) and input validation
-- [ ] Add richer validation/error responses (`ProblemDetail` + `fieldErrors`)
+- [x] Add richer validation/error responses (`ProblemDetail` + `fieldErrors`)
 
 ### 4) Insights API
 - [x] `GET /api/insights/publication-years` (counts per year)
@@ -167,7 +167,7 @@ Work through these in order; each maps to a core learning objective.
 
 ### 5) Quality & docs
 - [x] Add starter unit tests (service + controller slice)
-- [ ] Add request validation/error handling for domain cases
+- [x] Add request validation/error handling for domain cases
 - [x] Add PostgreSQL integration tests (Testcontainers)
 - [ ] Document endpoints (Postman collection or `.http` files)
 
@@ -197,6 +197,18 @@ Search response shape (stable custom DTO, not Spring `Page`):
 - Text sorts use `LOWER(...)` with `NULLS LAST`; `id ASC` breaks ties so pagination is stable.
 - Native FTS sorting lives in `BookSearchRepositoryCustomImpl` and builds `ORDER BY` only from the `BookSort` enum whitelist.
 - Validation rejects unknown `sort`/`dir`, `sort=relevance` on `/api/books`, negative `page`, `size` outside `1..100`, `year` outside `0..2100`, blank `q`, and `q`/`author` longer than 200 characters with `400`.
+
+**Error responses:** all validation, framework, and domain errors use RFC 7807 `ProblemDetail` with a `fieldErrors` array when a request parameter is at fault, e.g. `GET /api/books/search?q=clean&sort=bogus`:
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Invalid value 'bogus' for parameter 'sort'",
+  "instance": "/api/books/search",
+  "fieldErrors": [{ "field": "sort", "message": "Invalid value" }]
+}
+```
 
 Insights response shapes (`minPublicationYear`/`maxPublicationYear` are `null` for an empty table):
 
@@ -229,7 +241,8 @@ Included tests:
 - `src/test/java/com/example/booksearch/dto/BookSortTest.java` (enum whitelist: JPA properties + SQL ORDER BY fragments)
 - `src/test/java/com/example/booksearch/repository/BookSearchRepositoryCustomImplTest.java` (native FTS SQL, parameter casts, pagination, and `PageImpl` assembly)
 - `src/test/java/com/example/booksearch/service/BookServiceTest.java` (search guard/normalization, sort delegation, and DTO mapping)
-- `src/test/java/com/example/booksearch/controller/BookControllerTest.java` (MockMvc API shape, sort/dir params, and validation errors)
+- `src/test/java/com/example/booksearch/controller/BookControllerTest.java` (MockMvc API shape, sort/dir params, and ProblemDetail validation errors)
+- `src/test/java/com/example/booksearch/controller/ApiExceptionHandlerTest.java` (ProblemDetail mapping, fieldErrors, and 500 fallback)
 - `src/test/java/com/example/booksearch/service/InsightsServiceTest.java` (insights delegation + limit clamping)
 - `src/test/java/com/example/booksearch/controller/InsightsControllerTest.java` (MockMvc insights response shapes)
 - `src/test/java/com/example/booksearch/BookRepositoryIntegrationTest.java` (real PostgreSQL FTS, generated `search_vector`, sorting, pagination, and aggregations via Testcontainers)
